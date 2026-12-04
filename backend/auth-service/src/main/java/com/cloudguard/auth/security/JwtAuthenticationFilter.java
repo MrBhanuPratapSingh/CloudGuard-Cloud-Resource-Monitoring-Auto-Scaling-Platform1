@@ -1,3 +1,4 @@
+
 package com.cloudguard.auth.security;
 
 import java.io.IOException;
@@ -23,6 +24,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         this.jwtUtil = jwtUtil;
     }
 
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+
+        String path = request.getServletPath();
+
+        return path.equals("/api/auth/register")
+                || path.equals("/api/auth/login")
+                || path.equals("/api/auth/forgot-password")
+                || path.equals("/api/auth/reset-password");
+    }
+
     @Override
     protected void doFilterInternal(
             HttpServletRequest request,
@@ -32,8 +45,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         String authHeader = request.getHeader("Authorization");
 
-        System.out.println("Authorization Header: " + authHeader);
-
+        // Continue if JWT token is missing
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
             filterChain.doFilter(request, response);
             return;
@@ -46,22 +58,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             String email = jwtUtil.extractEmail(token);
             String role = jwtUtil.extractRole(token);
 
-            System.out.println("JWT Email: " + email);
-            System.out.println("JWT Role: " + role);
-
             UsernamePasswordAuthenticationToken authentication =
                     new UsernamePasswordAuthenticationToken(
                             email,
                             null,
                             List.of(
-                                    new SimpleGrantedAuthority(
-                                            "ROLE_" + role
-                                    )
+                                    new SimpleGrantedAuthority("ROLE_" + role)
                             )
                     );
 
-            SecurityContextHolder
-                    .getContext()
+            SecurityContextHolder.getContext()
                     .setAuthentication(authentication);
         }
 

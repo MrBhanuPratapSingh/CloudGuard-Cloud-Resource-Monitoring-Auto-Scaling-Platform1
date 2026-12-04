@@ -1,3 +1,4 @@
+
 package com.cloudguard.auth.service;
 
 import java.time.LocalDateTime;
@@ -25,36 +26,25 @@ import lombok.RequiredArgsConstructor;
 public class AuthServiceImpl implements AuthService {
 
     private final UserRepository userRepository;
-
     private final PasswordResetTokenRepository passwordResetTokenRepository;
-
     private final PasswordEncoder passwordEncoder;
-
     private final JwtUtil jwtUtil;
-
+    private final EmailService emailService;
 
     // REGISTER
- 
-
     @Override
     public String register(RegisterRequest request) {
 
         if (userRepository.existsByEmail(request.getEmail())) {
-
             throw new EmailAlreadyExistsException(
-                    "Email already registered: "
-                            + request.getEmail()
+                    "Email already registered: " + request.getEmail()
             );
         }
 
         User user = User.builder()
                 .name(request.getName())
                 .email(request.getEmail())
-                .password(
-                        passwordEncoder.encode(
-                                request.getPassword()
-                        )
-                )
+                .password(passwordEncoder.encode(request.getPassword()))
                 .role(request.getRole())
                 .build();
 
@@ -63,33 +53,22 @@ public class AuthServiceImpl implements AuthService {
         return "User registered successfully";
     }
 
-
     // LOGIN
-
-
     @Override
     public AuthResponse login(LoginRequest request) {
 
-        User user = userRepository
-                .findByEmail(request.getEmail())
+        User user = userRepository.findByEmail(request.getEmail())
                 .orElseThrow(() ->
-                        new RuntimeException(
-                                "Invalid email or password"
-                        )
+                        new RuntimeException("Invalid email or password")
                 );
 
         if (!passwordEncoder.matches(
-                request.getPassword(),
-                user.getPassword())) {
-
-            throw new RuntimeException(
-                    "Invalid email or password"
-            );
+                request.getPassword(), user.getPassword())) {
+            throw new RuntimeException("Invalid email or password");
         }
 
         String token = jwtUtil.generateToken(
-                user.getEmail(),
-                user.getRole()
+                user.getEmail(), user.getRole()
         );
 
         return new AuthResponse(
@@ -101,113 +80,71 @@ public class AuthServiceImpl implements AuthService {
         );
     }
 
-
     // FORGOT PASSWORD
-    // ==========================================
     @Override
     @Transactional
-    public String forgotPassword(
-            ForgotPasswordRequest request) {
+    public String forgotPassword(ForgotPasswordRequest request) {
 
-        User user = userRepository
-                .findByEmail(request.getEmail())
+        User user = userRepository.findByEmail(request.getEmail())
                 .orElseThrow(() ->
-                        new RuntimeException(
-                                "User not found"
-                        )
+                        new RuntimeException("User not found")
                 );
 
-        // Delete old reset tokens
         passwordResetTokenRepository.deleteByUser(user);
 
-        // Generate new token
         String token = UUID.randomUUID().toString();
 
-        // Token valid for 15 minutes
         LocalDateTime expiryDate =
                 LocalDateTime.now().plusMinutes(15);
 
-        PasswordResetToken resetToken =
-                PasswordResetToken.builder()
-                        .token(token)
-                        .user(user)
-                        .expiryDate(expiryDate)
-                        .used(false)
-                        .build();
+        PasswordResetToken resetToken = PasswordResetToken.builder()
+                .token(token)
+                .user(user)
+                .expiryDate(expiryDate)
+                .used(false)
+                .build();
 
         passwordResetTokenRepository.save(resetToken);
 
-        // Development purpose only
         String resetLink =
-                "http://localhost:5173/reset-password?token="
-                        + token;
+                "http://localhost:5173/reset-password?token=" + token;
 
-        System.out.println(
-                "----------------------------------------"
+        emailService.sendPasswordResetEmail(
+                user.getEmail(), resetLink
         );
 
-        System.out.println(
-                "PASSWORD RESET REQUEST"
-        );
-
-        System.out.println(
-                "User: " + user.getEmail()
-        );
-
-        System.out.println(
-                "Reset Link:"
-        );
-
-        System.out.println(resetLink);
-
-        System.out.println(
-                "Token expires at: " + expiryDate
-        );
-
-        System.out.println(
-                "----------------------------------------"
-        );
-
-        return "Password reset link generated successfully";
+        return "Password reset link sent successfully";
     }
 
-
- 
-    // CHANGE PASSWORD
-   
+    // RESET PASSWORD
     @Override
     @Transactional
-    public void changePassword(
-            String email,
-            String currentPassword,
-            String newPassword) {
+    public String resetPassword(String token, String newPassword) {
 
-        // Find user
-        User user = userRepository
-                .findByEmail(email)
-                .orElseThrow(() ->
-                        new RuntimeException(
-                                "User not found"
-                        )
-                );
+        PasswordResetToken resetToken =
+                passwordResetTokenRepository.findByToken(token)
+                        .orElseThrow(() ->
+                                new RuntimeException("Invalid reset token")
+                        );
 
-        // Verify current password
-        if (!passwordEncoder.matches(
-                currentPassword,
-                user.getPassword())) {
-
-            throw new RuntimeException(
-                    "Current password is incorrect"
-            );
+        if (resetToken.isUsed()) {
+            throw new RuntimeException("Reset token has already been used");
         }
 
-        // Encode new password
-        String encodedPassword =
-                passwordEncoder.encode(newPassword);
+        if (resetToken.getExpiryDate().isBefore(LocalDateTime.now())) {
+            throw new RuntimeException("Reset token has expired");
+        }
 
-        user.setPassword(encodedPassword);
+        User user = resetToken.getUser();
 
-        // Save updated password
+        user.setPassword(passwordEncoder.encode(newPassword));
+
         userRepository.save(user);
+
+        resetToken.setUsed(true);
+
+        passwordResetTokenRepository.save(resetToken);
+
+        return "Password reset successfully";
     }
 }

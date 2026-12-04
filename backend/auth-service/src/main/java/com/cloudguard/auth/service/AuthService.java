@@ -1,3 +1,4 @@
+
 package com.cloudguard.auth.service;
 
 import com.cloudguard.auth.dto.request.ForgotPasswordRequest;
@@ -16,10 +17,6 @@ public interface AuthService {
     // Forgot Password
     String forgotPassword(ForgotPasswordRequest request);
 
-    // Change Password
-    void changePassword(
-            String email,
-            String currentPassword,
-            String newPassword
-    );
+    // Reset Password
+    String resetPassword(String token, String newPassword);
 }
