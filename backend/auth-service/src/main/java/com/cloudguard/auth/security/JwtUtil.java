@@ -1,9 +1,12 @@
+
 package com.cloudguard.auth.security;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Date;
 
 import javax.crypto.SecretKey;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import io.jsonwebtoken.Jwts;
@@ -12,12 +15,15 @@ import io.jsonwebtoken.security.Keys;
 @Component
 public class JwtUtil {
 
-    private final SecretKey secretKey =
-            Keys.hmacShaKeyFor(
-                    "CloudGuardSecretKeyForJWTAuthentication2026".getBytes()
-            );
+    private final SecretKey secretKey;
 
     private final long expiration = 86400000; // 24 hours
+
+    public JwtUtil(@Value("${app.jwt.secret}") String secret) {
+        this.secretKey = Keys.hmacShaKeyFor(
+                secret.getBytes(StandardCharsets.UTF_8)
+        );
+    }
 
     public String generateToken(String email, String role) {
 
@@ -46,7 +52,6 @@ public class JwtUtil {
     public boolean validateToken(String token) {
 
         try {
-
             Jwts.parser()
                     .verifyWith(secretKey)
                     .build()
@@ -55,10 +60,10 @@ public class JwtUtil {
             return true;
 
         } catch (Exception e) {
-
             return false;
         }
     }
+
     public String extractRole(String token) {
 
         return Jwts.parser()

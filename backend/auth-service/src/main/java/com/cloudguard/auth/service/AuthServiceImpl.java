@@ -20,6 +20,10 @@ import com.cloudguard.auth.repository.UserRepository;
 import com.cloudguard.auth.security.JwtUtil;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.web.client.RestClient;
+
+import com.cloudguard.auth.dto.request.CreateUserProfileRequest;
 
 @Service
 @RequiredArgsConstructor
@@ -30,9 +34,17 @@ public class AuthServiceImpl implements AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
     private final EmailService emailService;
+    private final RestClient.Builder restClientBuilder;
+
+    @Value("${app.user-service.url}")
+    private String userServiceUrl;
+
+    @Value("${app.internal.api-key}")
+    private String internalApiKey;
 
     // REGISTER
     @Override
+    @Transactional
     public String register(RegisterRequest request) {
 
         if (userRepository.existsByEmail(request.getEmail())) {
@@ -41,6 +53,7 @@ public class AuthServiceImpl implements AuthService {
             );
         }
 
+        // Step 1: Create user in Auth Service database
         User user = User.builder()
                 .name(request.getName())
                 .email(request.getEmail())
@@ -48,7 +61,24 @@ public class AuthServiceImpl implements AuthService {
                 .role(request.getRole())
                 .build();
 
-        userRepository.save(user);
+        User savedUser = userRepository.save(user);
+
+        // Step 2: Prepare profile data for User Service
+        CreateUserProfileRequest profileRequest =
+                new CreateUserProfileRequest(
+                        savedUser.getId(),
+                        savedUser.getName(),
+                        savedUser.getEmail()
+                );
+
+        // Step 3: Call User Service using internal API key
+        restClientBuilder.build()
+                .post()
+                .uri(userServiceUrl + "/api/users/internal/profile")
+                .header("X-Internal-API-Key", internalApiKey)
+                .body(profileRequest)
+                .retrieve()
+                .toBodilessEntity();
 
         return "User registered successfully";
     }

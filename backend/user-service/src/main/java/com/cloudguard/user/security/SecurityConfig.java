@@ -1,7 +1,9 @@
+
 package com.cloudguard.user.security;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
@@ -18,8 +20,8 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(
-            HttpSecurity http) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http)
+            throws Exception {
 
         http
             .csrf(csrf -> csrf.disable())
@@ -31,8 +33,18 @@ public class SecurityConfig {
             )
 
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/error").permitAll()
+
+                // Internal endpoint: API key is checked in controller
+                .requestMatchers(
+                    HttpMethod.POST,
+                    "/api/users/internal/profile"
+                ).permitAll()
+
+                // Normal user endpoints require JWT authentication
                 .requestMatchers("/api/users/**").authenticated()
+
+                .requestMatchers("/error").permitAll()
+
                 .anyRequest().authenticated()
             )
 
