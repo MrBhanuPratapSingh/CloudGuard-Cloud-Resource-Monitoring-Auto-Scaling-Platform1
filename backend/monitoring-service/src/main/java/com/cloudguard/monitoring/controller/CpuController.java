@@ -11,6 +11,13 @@ import org.springframework.web.bind.annotation.RestController;
 import com.cloudguard.monitoring.monitor.DiskMonitor;
 import com.cloudguard.monitoring.monitor.NetworkMonitor;
 import java.util.Map;
+import com.cloudguard.monitoring.service.MetricService;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+
+import java.time.LocalDateTime;
 
 @RestController
 @RequestMapping("/api/monitoring")
@@ -20,17 +27,20 @@ public class CpuController {
     private final MemoryMonitor memoryMonitor;
     private final DiskMonitor diskMonitor;
     private final NetworkMonitor networkMonitor;
+    private final MetricService metricService;
 
     public CpuController(
             CpuMonitor cpuMonitor,
             MemoryMonitor memoryMonitor,
             DiskMonitor diskMonitor,
-            NetworkMonitor networkMonitor) {
+            NetworkMonitor networkMonitor,
+            MetricService metricService) {
 
         this.cpuMonitor = cpuMonitor;
         this.memoryMonitor = memoryMonitor;
         this.diskMonitor = diskMonitor;
         this.networkMonitor = networkMonitor;
+        this.metricService = metricService;
     }
 
     @GetMapping("/cpu")
@@ -59,4 +69,29 @@ public class CpuController {
     public List<Map<String, Object>> getNetworkUsage() {
         return networkMonitor.getNetworkUsage();
     }
+    
+
+@PostMapping("/aggregate")
+public ResponseEntity<String> aggregateMetrics(
+
+        @RequestParam
+        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+        LocalDateTime start,
+
+        @RequestParam
+        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+        LocalDateTime end) {
+
+    if (!start.isBefore(end)) {
+        return ResponseEntity.badRequest()
+                .body("Start time must be before end time");
+    }
+
+    metricService.aggregateMetrics(start, end);
+
+    return ResponseEntity.ok(
+            "Metrics aggregated successfully"
+    );
+}
+
 }
